@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HomeLedger — Household Budget Planner</title>
+<meta name="description" content="HomeLedger plans a household's month: income, spending by category, bills, savings goals and reports, all in one place.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="#/">
+      <span class="brand-mark" aria-hidden="true">⌂</span>
+      <span class="brand-name">HomeLedger</span>
+      <span class="brand-tag">Household Budget Planner</span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#/" data-route="">Dashboard</a>
+      <a href="#/budget" data-route="budget">Budget</a>
+      <a href="#/transactions" data-route="transactions">Transactions</a>
+      <a href="#/bills" data-route="bills">Bills</a>
+      <a href="#/goals" data-route="goals">Goals</a>
+      <a href="#/reports" data-route="reports">Reports</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap" id="view" aria-live="polite"></main>
+<footer class="wrap footer">
+  <p>HomeLedger keeps the Alvarez household's November 2026 budget. All figures are stored in this browser only — nothing leaves your device.</p>
+  <p><button class="linklike" id="reset-demo" type="button">Reset demo data</button> · Built for the make.fun “Make the best household budget site” bounty.</p>
+</footer>
+<script src="data.js"></script>
+<script src="charts.js"></script>
+<script src="views.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
