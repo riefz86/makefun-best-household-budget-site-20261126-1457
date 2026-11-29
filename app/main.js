@@ -7,13 +7,18 @@
   var Views = window.HomeLedgerViews;
   var view = document.getElementById('view');
   var txFilter = { q: '', category: '', type: '' };
+  var editingTxId = null; // id of the transaction whose edit form is open
 
   function route() {
     var hash = window.location.hash || '#/';
     var name = hash.replace(/^#\/?/, '').split('/')[0];
     var html;
     if (name === 'budget') html = Views.renderBudget();
-    else if (name === 'transactions') html = Views.renderTransactions(txFilter);
+    else if (name === 'transactions') {
+      var editingTx = editingTxId === null ? null :
+        HL.state.transactions.find(function (t) { return t.id === editingTxId; }) || null;
+      html = Views.renderTransactions(txFilter, editingTx);
+    }
     else if (name === 'bills') html = Views.renderBills();
     else if (name === 'goals') html = Views.renderGoals();
     else if (name === 'reports') html = Views.renderReports();
@@ -30,6 +35,20 @@
   document.addEventListener('submit', function (e) {
     var form = e.target;
     e.preventDefault();
+    if (form.id === 'edit-tx-form') {
+      var dataE = new FormData(form);
+      var typeE = dataE.get('type');
+      HL.updateTransaction(parseInt(dataE.get('txid'), 10), {
+        date: dataE.get('date'),
+        desc: String(dataE.get('desc')).trim(),
+        category: typeE === 'income' ? 'Income' : dataE.get('category'),
+        amount: parseFloat(dataE.get('amount')),
+        type: typeE
+      });
+      editingTxId = null;
+      rerender();
+      return;
+    }
     if (form.id === 'add-tx-form') {
       var data = new FormData(form);
       var type = data.get('type');
@@ -79,8 +98,18 @@
   });
 
   document.addEventListener('click', function (e) {
-    var el = e.target.closest('[data-delete-tx],[data-toggle-bill],[data-contribute],#apply-filters,#reset-demo');
+    var el = e.target.closest('[data-delete-tx],[data-edit-tx],[data-toggle-bill],[data-contribute],#apply-filters,#reset-demo,#cancel-edit-tx');
     if (!el) return;
+    if (el.id === 'cancel-edit-tx') {
+      editingTxId = null;
+      rerender();
+      return;
+    }
+    if (el.hasAttribute('data-edit-tx')) {
+      editingTxId = parseInt(el.getAttribute('data-edit-tx'), 10);
+      rerender();
+      return;
+    }
     if (el.id === 'reset-demo') {
       if (window.confirm('Reset HomeLedger to the original November demo data?')) {
         HL.reset();

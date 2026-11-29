@@ -170,7 +170,16 @@
     plannedTotal: plannedTotal,
     categoryColor: categoryColor,
     monthHistory: monthHistory,
-    reset: function () { state = seed(); save(); },
+    reset: function () {
+      // Rebuild the seed data IN PLACE: window.HomeLedger.state is the
+      // very object the views read, so replacing the variable with a new
+      // object would leave the views (and any code holding .state) looking
+      // at the stale pre-reset month while save() wrote the fresh one.
+      var fresh = seed();
+      Object.keys(state).forEach(function (k) { delete state[k]; });
+      Object.keys(fresh).forEach(function (k) { state[k] = fresh[k]; });
+      save();
+    },
     addTransaction: function (tx) {
       tx.id = state.nextId.tx++;
       state.transactions.push(tx);
@@ -180,6 +189,27 @@
     deleteTransaction: function (id) {
       state.transactions = state.transactions.filter(function (t) { return t.id !== id; });
       save();
+    },
+    updateTransaction: function (id, fields) {
+      // Edit one transaction in place: date, description, category, amount
+      // and type all change, then the list is re-sorted by date and saved.
+      // Totals everywhere else recompute from these rows, so an edit flows
+      // straight into the dashboard, budget bars and reports.
+      var t = state.transactions.find(function (x) { return x.id === id; });
+      if (!t) return false;
+      if (fields.date) t.date = fields.date;
+      if (fields.desc) t.desc = fields.desc;
+      if (fields.category) t.category = fields.category;
+      if (typeof fields.amount === 'number' && isFinite(fields.amount) && fields.amount > 0) {
+        t.amount = Math.round(fields.amount * 100) / 100;
+      }
+      if (fields.type === 'income' || fields.type === 'expense') {
+        t.type = fields.type;
+        if (t.type === 'income') t.category = 'Income';
+      }
+      state.transactions.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id; });
+      save();
+      return true;
     },
     setPlanned: function (name, planned) {
       var c = state.categories.find(function (x) { return x.name === name; });

@@ -38,7 +38,29 @@
       '<td>' + esc(t.desc) + '</td>' +
       '<td><span class="pill" style="background:' + HL.categoryColor(t.category) + '22;color:' + HL.categoryColor(t.category) + '">' + esc(t.category) + '</span></td>' +
       '<td class="amount num ' + (t.type === 'income' ? 'pos' : 'neg') + '">' + (t.type === 'income' ? '+' : '−') + HL.money(t.amount) + '</td>' +
-      '<td class="amount"><button class="btn small danger" type="button" data-delete-tx="' + t.id + '">Delete</button></td></tr>';
+      '<td class="amount"><button class="btn small ghost" type="button" data-edit-tx="' + t.id + '">Edit</button> ' +
+      '<button class="btn small danger" type="button" data-delete-tx="' + t.id + '">Delete</button></td></tr>';
+  }
+
+  function editTxForm(t, cats) {
+    // Inline edit form for one transaction: every field is changeable, and
+    // saving it rewrites the row and recomputes every total on the site.
+    return '<div class="card" style="margin-bottom:16px;border-color:#c8ddce"><h2>Edit transaction</h2>' +
+      '<form class="inline" id="edit-tx-form"><input type="hidden" name="txid" value="' + t.id + '">' +
+      '<div class="form-row">' +
+      '<div class="field"><label for="etx-date">Date</label><input id="etx-date" name="date" type="date" value="' + esc(t.date) + '" required></div>' +
+      '<div class="field"><label for="etx-type">Type</label><select id="etx-type" name="type">' +
+      '<option value="expense"' + (t.type === 'expense' ? ' selected' : '') + '>Expense</option>' +
+      '<option value="income"' + (t.type === 'income' ? ' selected' : '') + '>Income</option></select></div>' +
+      '</div><div class="form-row">' +
+      '<div class="field"><label for="etx-desc">Description</label><input id="etx-desc" name="desc" type="text" value="' + esc(t.desc) + '" required maxlength="80"></div>' +
+      '<div class="field"><label for="etx-amount">Amount ($)</label><input id="etx-amount" name="amount" type="number" min="0.01" step="0.01" value="' + t.amount.toFixed(2) + '" required></div>' +
+      '</div><div class="form-row">' +
+      '<div class="field"><label for="etx-cat">Category</label><select id="etx-cat" name="category">' +
+      cats.map(function (c) { return '<option' + (t.category === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label>&nbsp;</label><span><button class="btn" type="submit">Save changes</button> ' +
+      '<button class="btn ghost" type="button" id="cancel-edit-tx">Cancel</button></span></div>' +
+      '</div></form></div>';
   }
 
   function renderDashboard() {
@@ -71,6 +93,17 @@
         }).join('')
       : '<p class="empty">Every category is comfortably inside its budget this month.</p>';
     var topGoal = HL.state.goals.slice().sort(function (a, b) { return (b.current / b.target) - (a.current / a.target); })[0];
+    // Spending pace: 26 days in, so the daily average times 30 projects the
+    // month-end total. Compared with the plan it says, in one line, whether
+    // the household is on track or drifting over before the month ends.
+    var daysIn = 26, daysLeft = 4, monthDays = 30;
+    var avgDaily = spent / daysIn;
+    var projected = avgDaily * monthDays;
+    var paceDiff = planned - projected;
+    var paceClass = paceDiff >= 0 ? 'callout' : 'callout amber';
+    var paceLine = paceDiff >= 0
+      ? 'On pace to finish the month <b class="num">' + HL.money(paceDiff) + '</b> under the plan.'
+      : 'On pace to finish the month <b class="num">' + HL.money(-paceDiff) + '</b> over the plan — trim dining out or entertainment this week.';
 
     return '' +
       '<div class="page-head"><h1>November budget at a glance</h1>' +
@@ -81,6 +114,10 @@
       '<div class="card stat good"><div class="label">Left to spend</div><div class="value num">' + HL.money(remaining) + '</div><div class="note">' + HL.money(income - planned) + ' still unallocated in the plan</div></div>' +
       '<div class="card stat"><div class="label">Savings rate</div><div class="value num">' + saveRate + '%</div><div class="note">' + HL.money(saved) + ' moved to savings</div></div>' +
       '</div>' +
+      '<div class="' + paceClass + '" style="margin-top:16px"><b>Spending pace — ' + HL.money(avgDaily) + ' a day so far.</b> ' +
+      'Projected month-end spending is <b class="num">' + HL.money(projected) + '</b> against a <b class="num">' + HL.money(planned) + '</b> plan. ' + paceLine +
+      '<div class="bar" style="margin-top:10px"><i style="width:' + Math.min(100, pct(projected, planned)) + '%"></i></div>' +
+      '<div class="bar-row"><span class="muted">Projected ' + pct(projected, planned) + '% of plan</span><span class="muted">' + HL.money(remaining) + ' left · ' + HL.money(remaining / daysLeft) + ' a day for the last ' + daysLeft + ' days</span></div></div>' +
       '<div class="grid two-col" style="margin-top:16px">' +
       '<div class="card"><h2>Where the money went</h2>' +
       '<div class="donut-wrap">' + Charts.donutSVG(cats, donutTotal, HL.money(donutTotal), 'spent in Nov') +
@@ -116,6 +153,8 @@
         '<div class="' + barClass(used, c.planned) + '"><i style="width:' + Math.min(100, pct(used, c.planned)) + '%"></i></div>' +
         '<div class="bar-row"><span class="' + (left < 0 ? 'neg' : 'muted') + '">' + (left < 0 ? HL.money(-left) + ' over budget' : HL.money(left) + ' left') + '</span>' +
         '<span class="muted">' + pct(used, c.planned) + '% used</span></div>' +
+        '<div class="bar-row"><span class="muted">' + (left > 0 ? '≈ <b class="num">' + HL.money(left / 4) + '</b> a day for the last 4 days of November' : (left < 0 ? 'Already over — no daily allowance left this month' : 'Fully used — no daily allowance left')) + '</span>' +
+        '<span class="muted">' + HL.state.transactions.filter(function (t) { return t.type === 'expense' && t.category === c.name; }).length + ' expenses</span></div>' +
         '<form class="inline" data-planned-form="' + esc(c.name) + '" style="margin-top:8px">' +
         '<div class="form-row"><div class="field"><label for="plan-' + esc(c.name).replace(/[^a-z0-9]/gi, '') + '">Monthly budget</label>' +
         '<input id="plan-' + esc(c.name).replace(/[^a-z0-9]/gi, '') + '" name="planned" type="number" min="0" step="1" value="' + c.planned + '" required></div>' +
@@ -135,7 +174,7 @@
       '<p class="small muted" id="add-category-msg" role="status"></p></div>';
   }
 
-  function renderTransactions(filter) {
+  function renderTransactions(filter, editingTx) {
     filter = filter || {};
     var cats = HL.state.categories.map(function (c) { return c.name; });
     var list = HL.state.transactions.slice().sort(function (a, b) { return b.date.localeCompare(a.date) || b.id - a.id; });
@@ -149,7 +188,8 @@
     var shownIn = list.filter(function (t) { return t.type === 'income'; }).reduce(function (s, t) { return s + t.amount; }, 0);
     return '' +
       '<div class="page-head"><h1>Transactions</h1>' +
-      '<p class="sub">Every dollar in and out for November 2026. Showing <b>' + list.length + '</b> of ' + HL.state.transactions.length + ' — in <b class="num">' + HL.money(shownIn) + '</b>, out <b class="num">' + HL.money(shownOut) + '</b>.</p></div>' +
+      '<p class="sub">Every dollar in and out for November 2026. Showing <b>' + list.length + '</b> of ' + HL.state.transactions.length + ' — in <b class="num">' + HL.money(shownIn) + '</b>, out <b class="num">' + HL.money(shownOut) + '</b>. Press <b>Edit</b> on any row to fix a description, amount or category.</p></div>' +
+      (editingTx ? editTxForm(editingTx, cats) : '') +
       '<div class="card"><div class="toolbar">' +
       '<div class="field grow"><label for="f-q">Search</label><input id="f-q" type="search" placeholder="e.g. GreenMart, rent, gas…" value="' + esc(filter.q || '') + '"></div>' +
       '<div class="field"><label for="f-cat">Category</label><select id="f-cat"><option value="">All categories</option>' +
@@ -211,11 +251,17 @@
     var totalTarget = HL.state.goals.reduce(function (s, g) { return s + g.target; }, 0);
     var cards = HL.state.goals.map(function (g) {
       var p = pct(g.current, g.target);
+      // Next milestone: the next quarter mark (25/50/75/100%) and how much
+      // more it takes to reach it, so each goal always shows a next step.
+      var nextMark = [25, 50, 75, 100].filter(function (m) { return m > p; })[0];
+      var milestone = nextMark
+        ? HL.money(g.target * nextMark / 100 - g.current) + ' more to reach ' + nextMark + '%'
+        : 'Goal reached — fully funded.';
       return '<div class="card"><div class="goal-head"><h3>' + esc(g.name) + '</h3><span class="pill">' + p + '%</span></div>' +
         '<p class="small muted">' + esc(g.note) + '</p>' +
         '<div class="bar-row"><span><b class="num">' + HL.money(g.current) + '</b> saved</span><span class="muted">goal <span class="num">' + HL.money(g.target) + '</span></span></div>' +
         '<div class="bar"><i style="width:' + p + '%"></i></div>' +
-        '<p class="small muted">' + HL.money(g.target - g.current) + ' to go.</p>' +
+        '<p class="small muted">' + HL.money(g.target - g.current) + ' to go · <b>' + milestone + '</b></p>' +
         '<div class="goal-actions">' +
         '<button class="btn small" type="button" data-contribute="' + g.id + '" data-amount="50">+ $50</button>' +
         '<button class="btn small" type="button" data-contribute="' + g.id + '" data-amount="100">+ $100</button>' +
@@ -225,6 +271,9 @@
     return '' +
       '<div class="page-head"><h1>Savings goals</h1>' +
       '<p class="sub"><b class="num">' + HL.money(totalCurrent) + '</b> saved toward <b class="num">' + HL.money(totalTarget) + '</b> across ' + HL.state.goals.length + ' goals (' + pct(totalCurrent, totalTarget) + '% of the way there).</p></div>' +
+      '<div class="card" style="margin-bottom:16px"><h2>All goals together</h2>' +
+      '<div class="bar"><i style="width:' + pct(totalCurrent, totalTarget) + '%"></i></div>' +
+      '<div class="bar-row"><span class="muted">' + pct(totalCurrent, totalTarget) + '% of every goal combined</span><span class="muted">' + HL.money(totalTarget - totalCurrent) + ' still to save</span></div></div>' +
       '<div class="grid two-col">' + cards + '</div>' +
       '<div class="card" style="margin-top:16px"><h2>Start a new goal</h2>' +
       '<form class="inline" id="add-goal-form"><div class="form-row">' +
@@ -248,9 +297,16 @@
     var biggest = HL.state.transactions.filter(function (t) { return t.type === 'expense'; })
       .slice().sort(function (a, b) { return b.amount - a.amount; })[0];
     var avgDaily = totalSpent / 26;
-    var historyRows = months.map(function (m) {
+    var historyRows = months.map(function (m, i) {
+      // Month-over-month change in spending against the previous month, so
+      // the table answers "are we spending more or less than last month?"
+      var prev = i > 0 ? months[i - 1] : null;
+      var change = prev ? Math.round((m.spent - prev.spent) / prev.spent * 100) : null;
+      var changeCell = change === null ? '<td class="amount num muted">—</td>'
+        : '<td class="amount num ' + (change <= 0 ? 'pos' : '') + '">' + (change > 0 ? '+' : '') + change + '%</td>';
       return '<tr><td>' + esc(m.month) + '</td><td class="amount num">' + HL.money(m.income) + '</td>' +
-        '<td class="amount num">' + HL.money(m.spent) + '</td><td class="amount num ' + (m.income - m.spent >= 0 ? 'pos' : '') + '">' + HL.money(m.income - m.spent) + '</td></tr>';
+        '<td class="amount num">' + HL.money(m.spent) + '</td>' + changeCell +
+        '<td class="amount num ' + (m.income - m.spent >= 0 ? 'pos' : '') + '">' + HL.money(m.income - m.spent) + '</td></tr>';
     }).join('');
     return '' +
       '<div class="page-head"><h1>Reports</h1>' +
@@ -269,7 +325,8 @@
       '<div class="insight">Dining out is at <b>' + pct(HL.spentByCategory('Dining Out'), 320) + '%</b> of its $320 budget with 4 days left — the tightest category after housing.</div>' +
       '</div>' +
       '<div class="card"><h2>Month by month</h2>' +
-      '<table><thead><tr><th>Month</th><th class="amount">Income</th><th class="amount">Spent</th><th class="amount">Saved</th></tr></thead><tbody>' + historyRows + '</tbody></table></div>' +
+      '<table><thead><tr><th>Month</th><th class="amount">Income</th><th class="amount">Spent</th><th class="amount">Spent vs last month</th><th class="amount">Saved</th></tr></thead><tbody>' + historyRows + '</tbody></table>' +
+      '<p class="small muted" style="margin-top:10px">November spending is ' + (function () { var h = HL.monthHistory(); var nov = h[h.length - 1], oct = h[h.length - 2]; var d = Math.round((nov.spent - oct.spent) / oct.spent * 100); return (d > 0 ? '+' : '') + d + '%'; })() + ' against October, while income is ' + (function () { var h = HL.monthHistory(); var nov = h[h.length - 1], oct = h[h.length - 2]; var d = Math.round((nov.income - oct.income) / oct.income * 100); return (d > 0 ? '+' : '') + d + '%'; })() + '.</p></div>' +
       '</div></div>';
   }
 
